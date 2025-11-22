@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package proto;
+
+option go_package = "mangahub/pkg/proto";
+
+// MangaService provides manga-related operations
+service MangaService {
+  // GetManga retrieves manga details by ID
+  rpc GetManga(GetMangaRequest) returns (MangaResponse);
+  
+  // UpdateProgress updates user reading progress
+  rpc UpdateProgress(UpdateProgressRequest) returns (UpdateProgressResponse);
+}
+
+// GetMangaRequest is the request to get manga by ID
+message GetMangaRequest {
+  string id = 1;
+}
+
+// MangaResponse contains manga information
+message MangaResponse {
+  string id = 1;
+  string title = 2;
+  string author = 3;
+  string status = 4;
+}
+
+// UpdateProgressRequest is the request to update user progress
+message UpdateProgressRequest {
+  string user_id = 1;
+  string manga_id = 2;
+  int32 chapter = 3;
+}
+
+// UpdateProgressResponse indicates if the update was successful
+message UpdateProgressResponse {
+  bool success = 1;
+}
+
