@@ -17,23 +17,20 @@ import (
 
 var (
 	db              *sql.DB
-	connections     = make(map[string][]net.Conn) // map[userID][]net.Conn
+	connections     = make(map[string][]net.Conn)
 	connectionsLock sync.RWMutex
 )
 
-// Session represents an active TCP connection session
 type Session struct {
 	Conn   net.Conn
 	UserID string
 }
 
-// AuthMessage represents the authentication message from client
 type AuthMessage struct {
 	Type  string `json:"type"`
 	Token string `json:"token"`
 }
 
-// ProgressUpdate represents a progress update message
 type ProgressUpdate struct {
 	Type      string `json:"type"`
 	MangaID   string `json:"manga_id"`
@@ -41,20 +38,17 @@ type ProgressUpdate struct {
 	Status    string `json:"status,omitempty"`
 }
 
-// ErrorMessage represents an error response
 type ErrorMessage struct {
 	Type    string `json:"type"`
 	Message string `json:"message"`
 }
 
-// SuccessMessage represents a success response
 type SuccessMessage struct {
 	Type    string `json:"type"`
 	Message string `json:"message"`
 }
 
 func main() {
-	// Connect to SQLite database
 	dbPath := os.Getenv("DB_PATH")
 	if dbPath == "" {
 		dbPath = "mangahub.db"
@@ -67,7 +61,6 @@ func main() {
 	}
 	defer db.Close()
 
-	// Start TCP server on port 9090
 	port := "9090"
 	listener, err := net.Listen("tcp", ":"+port)
 	if err != nil {
@@ -77,7 +70,6 @@ func main() {
 
 	log.Printf("TCP Progress Sync Server listening on port %s", port)
 
-	// Accept connections
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -85,21 +77,17 @@ func main() {
 			continue
 		}
 
-		// Handle each connection in a goroutine
 		go handleConnection(conn)
 	}
 }
 
-// handleConnection handles a single TCP connection
 func handleConnection(conn net.Conn) {
 	defer conn.Close()
 
 	log.Printf("New connection from %s", conn.RemoteAddr())
 
-	// Set read deadline for authentication (30 seconds)
 	conn.SetReadDeadline(time.Now().Add(30 * time.Second))
 
-	// Read first message (should be authentication)
 	scanner := bufio.NewScanner(conn)
 	if !scanner.Scan() {
 		log.Printf("Failed to read from connection %s", conn.RemoteAddr())
@@ -113,7 +101,6 @@ func handleConnection(conn net.Conn) {
 		return
 	}
 
-	// Validate token
 	if authMsg.Type != "auth" || authMsg.Token == "" {
 		sendError(conn, "Authentication required")
 		return
@@ -125,19 +112,15 @@ func handleConnection(conn net.Conn) {
 		return
 	}
 
-	// Remove read deadline
 	conn.SetReadDeadline(time.Time{})
 
-	// Send success message
 	sendSuccess(conn, "Authentication successful")
 
-	// Add connection to map
 	addConnection(userID, conn)
 	defer removeConnection(userID, conn)
 
 	log.Printf("User %s authenticated from %s", userID, conn.RemoteAddr())
 
-	// Handle messages
 	for scanner.Scan() {
 		data := scanner.Bytes()
 		var msg map[string]interface{}
@@ -167,7 +150,6 @@ func handleConnection(conn net.Conn) {
 	log.Printf("Connection closed for user %s from %s", userID, conn.RemoteAddr())
 }
 
-// handleProgressUpdate processes a progress update message
 func handleProgressUpdate(conn net.Conn, userID string, data []byte) {
 	var update ProgressUpdate
 	if err := json.Unmarshal(data, &update); err != nil {
@@ -180,12 +162,10 @@ func handleProgressUpdate(conn net.Conn, userID string, data []byte) {
 		return
 	}
 
-	// Set default status if not provided
 	if update.Status == "" {
 		update.Status = "reading"
 	}
 
-	// Update database
 	_, err := db.Exec(
 		`INSERT INTO user_progress (user_id, manga_id, current_chapter, status, updated_at)
 		 VALUES (?, ?, ?, ?, ?)
@@ -204,18 +184,15 @@ func handleProgressUpdate(conn net.Conn, userID string, data []byte) {
 
 	log.Printf("Progress updated: User=%s, Manga=%s, Chapter=%d", userID, update.MangaID, update.Chapter)
 
-	// Broadcast to all other connections for this user
 	broadcastToUser(userID, conn, data)
 }
 
-// addConnection adds a connection to the connections map
 func addConnection(userID string, conn net.Conn) {
 	connectionsLock.Lock()
 	defer connectionsLock.Unlock()
 	connections[userID] = append(connections[userID], conn)
 }
 
-// removeConnection removes a connection from the connections map
 func removeConnection(userID string, conn net.Conn) {
 	connectionsLock.Lock()
 	defer connectionsLock.Unlock()
@@ -228,13 +205,11 @@ func removeConnection(userID string, conn net.Conn) {
 		}
 	}
 
-	// Remove user entry if no connections left
 	if len(connections[userID]) == 0 {
 		delete(connections, userID)
 	}
 }
 
-// broadcastToUser sends a message to all connections for a user except the sender
 func broadcastToUser(userID string, sender net.Conn, message []byte) {
 	connectionsLock.RLock()
 	conns := make([]net.Conn, len(connections[userID]))
@@ -244,7 +219,6 @@ func broadcastToUser(userID string, sender net.Conn, message []byte) {
 	sentCount := 0
 	for _, conn := range conns {
 		if conn != sender {
-			// Add newline for scanner to read
 			messageWithNewline := append(message, '\n')
 			if _, err := conn.Write(messageWithNewline); err != nil {
 				log.Printf("Error broadcasting to connection: %v", err)
@@ -259,7 +233,6 @@ func broadcastToUser(userID string, sender net.Conn, message []byte) {
 	}
 }
 
-// sendError sends an error message to the client
 func sendError(conn net.Conn, message string) {
 	msg := ErrorMessage{
 		Type:    "error",
@@ -269,7 +242,6 @@ func sendError(conn net.Conn, message string) {
 	conn.Write(append(data, '\n'))
 }
 
-// sendSuccess sends a success message to the client
 func sendSuccess(conn net.Conn, message string) {
 	msg := SuccessMessage{
 		Type:    "success",

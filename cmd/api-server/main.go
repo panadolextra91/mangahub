@@ -19,10 +19,8 @@ import (
 var db *sql.DB
 
 func main() {
-	// Initialize Gin
 	r := gin.Default()
 
-	// Connect to SQLite database
 	dbPath := os.Getenv("DB_PATH")
 	if dbPath == "" {
 		dbPath = "mangahub.db"
@@ -35,26 +33,22 @@ func main() {
 	}
 	defer db.Close()
 
-	// Seed dummy data
 	if err := seedDummyData(); err != nil {
 		log.Printf("Warning: Failed to seed dummy data: %v", err)
 	}
 
-	// Auth endpoints
 	authGroup := r.Group("/auth")
 	{
 		authGroup.POST("/register", registerHandler)
 		authGroup.POST("/login", loginHandler)
 	}
 
-	// Manga endpoints
 	mangaGroup := r.Group("/manga")
 	{
 		mangaGroup.GET("", getMangaListHandler)
 		mangaGroup.GET("/:id", getMangaByIDHandler)
 	}
 
-	// Start server
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -66,19 +60,16 @@ func main() {
 	}
 }
 
-// RegisterRequest represents the registration request
 type RegisterRequest struct {
 	Username string `json:"username" binding:"required"`
 	Password string `json:"password" binding:"required"`
 }
 
-// LoginRequest represents the login request
 type LoginRequest struct {
 	Username string `json:"username" binding:"required"`
 	Password string `json:"password" binding:"required"`
 }
 
-// registerHandler handles user registration
 func registerHandler(c *gin.Context) {
 	var req RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -86,7 +77,6 @@ func registerHandler(c *gin.Context) {
 		return
 	}
 
-	// Check if username already exists
 	var existingID string
 	err := db.QueryRow("SELECT id FROM users WHERE username = ?", req.Username).Scan(&existingID)
 	if err == nil {
@@ -97,17 +87,14 @@ func registerHandler(c *gin.Context) {
 		return
 	}
 
-	// Hash password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to hash password"})
 		return
 	}
 
-	// Generate user ID
 	userID := fmt.Sprintf("user_%d", time.Now().UnixNano())
 
-	// Insert user
 	_, err = db.Exec(
 		"INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
 		userID, req.Username, string(hashedPassword), time.Now(),
@@ -123,7 +110,6 @@ func registerHandler(c *gin.Context) {
 	})
 }
 
-// loginHandler handles user login
 func loginHandler(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -131,7 +117,6 @@ func loginHandler(c *gin.Context) {
 		return
 	}
 
-	// Get user from database
 	var user models.User
 	err := db.QueryRow(
 		"SELECT id, username, password_hash FROM users WHERE username = ?",
@@ -146,14 +131,12 @@ func loginHandler(c *gin.Context) {
 		return
 	}
 
-	// Verify password
 	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password))
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
 		return
 	}
 
-	// Generate JWT token
 	token, err := auth.GenerateToken(user.ID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
@@ -166,7 +149,6 @@ func loginHandler(c *gin.Context) {
 	})
 }
 
-// getMangaListHandler handles GET /manga with query parameters
 func getMangaListHandler(c *gin.Context) {
 	search := c.Query("search")
 	genre := c.Query("genre")
@@ -211,7 +193,6 @@ func getMangaListHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"manga": mangaList})
 }
 
-// getMangaByIDHandler handles GET /manga/:id
 func getMangaByIDHandler(c *gin.Context) {
 	mangaID := c.Param("id")
 
@@ -232,9 +213,7 @@ func getMangaByIDHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, m)
 }
 
-// seedDummyData inserts sample manga if the table is empty
 func seedDummyData() error {
-	// Check if manga table is empty
 	var count int
 	err := db.QueryRow("SELECT COUNT(*) FROM manga").Scan(&count)
 	if err != nil {
@@ -242,10 +221,9 @@ func seedDummyData() error {
 	}
 
 	if count > 0 {
-		return nil // Table already has data
+		return nil
 	}
 
-	// Sample manga data
 	sampleManga := []models.Manga{
 		{
 			ID:            "manga_1",
@@ -294,7 +272,6 @@ func seedDummyData() error {
 		},
 	}
 
-	// Insert sample manga
 	for _, m := range sampleManga {
 		_, err := db.Exec(
 			"INSERT INTO manga (id, title, author, genres, status, total_chapters, description) VALUES (?, ?, ?, ?, ?, ?, ?)",

@@ -12,7 +12,6 @@ import (
 
 var jwtSecret = []byte(getJWTSecret())
 
-// getJWTSecret retrieves JWT secret from environment or uses default
 func getJWTSecret() string {
 	secret := os.Getenv("JWT_SECRET")
 	if secret == "" {
@@ -21,13 +20,11 @@ func getJWTSecret() string {
 	return secret
 }
 
-// Claims represents JWT claims
 type Claims struct {
 	UserID string `json:"user_id"`
 	jwt.RegisteredClaims
 }
 
-// GenerateToken generates a JWT token for a user
 func GenerateToken(userID string) (string, error) {
 	expirationTime := time.Now().Add(24 * time.Hour)
 	claims := &Claims{
@@ -47,7 +44,6 @@ func GenerateToken(userID string) (string, error) {
 	return tokenString, nil
 }
 
-// ValidateToken validates a JWT token and returns the user ID
 func ValidateToken(tokenString string) (string, error) {
 	claims := &Claims{}
 
@@ -69,7 +65,6 @@ func ValidateToken(tokenString string) (string, error) {
 	return claims.UserID, nil
 }
 
-// AuthMiddleware validates JWT token and sets user_id in context
 func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
@@ -79,7 +74,6 @@ func AuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// Extract token from "Bearer <token>"
 		parts := strings.Split(authHeader, " ")
 		if len(parts) != 2 || parts[0] != "Bearer" {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid authorization header format"})
@@ -95,7 +89,6 @@ func AuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// Set user_id in context
 		c.Set("user_id", userID)
 		c.Next()
 	}

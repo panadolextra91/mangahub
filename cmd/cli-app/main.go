@@ -24,7 +24,6 @@ const (
 	tcpAddr     = "localhost:9090"
 )
 
-// Session represents the stored session data
 type Session struct {
 	Token    string    `json:"token"`
 	UserID   string    `json:"user_id"`
@@ -32,24 +31,20 @@ type Session struct {
 	Expires  time.Time `json:"expires"`
 }
 
-// LoginRequest represents login request
 type LoginRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 }
 
-// LoginResponse represents login response
 type LoginResponse struct {
 	Token  string `json:"token"`
 	UserID string `json:"user_id"`
 }
 
-// MangaResponse represents manga list response
 type MangaResponse struct {
 	Manga []Manga `json:"manga"`
 }
 
-// Manga represents a manga entry
 type Manga struct {
 	ID            string `json:"id"`
 	Title         string `json:"title"`
@@ -132,7 +127,6 @@ func main() {
 	}
 }
 
-// loadSession loads the session from session.json
 func loadSession() (*Session, error) {
 	data, err := os.ReadFile(sessionFile)
 	if err != nil {
@@ -144,7 +138,6 @@ func loadSession() (*Session, error) {
 		return nil, err
 	}
 
-	// Check if session is expired
 	if time.Now().After(session.Expires) {
 		return nil, fmt.Errorf("session expired")
 	}
@@ -152,7 +145,6 @@ func loadSession() (*Session, error) {
 	return &session, nil
 }
 
-// saveSession saves the session to session.json
 func saveSession(token, userID string) error {
 	session := Session{
 		Token:   token,
@@ -168,7 +160,6 @@ func saveSession(token, userID string) error {
 	return os.WriteFile(sessionFile, data, 0600)
 }
 
-// requireSession ensures a valid session exists
 func requireSession() (*Session, error) {
 	session, err := loadSession()
 	if err != nil {
@@ -177,7 +168,6 @@ func requireSession() (*Session, error) {
 	return session, nil
 }
 
-// runLogin handles the login command
 func runLogin(cmd *cobra.Command, args []string) {
 	reader := bufio.NewReader(os.Stdin)
 
@@ -194,7 +184,6 @@ func runLogin(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Create login request
 	loginReq := LoginRequest{
 		Username: username,
 		Password: password,
@@ -206,7 +195,6 @@ func runLogin(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Send POST request
 	resp, err := http.Post(apiBaseURL+"/auth/login", "application/json", strings.NewReader(string(jsonData)))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error connecting to server: %v\n", err)
@@ -220,14 +208,12 @@ func runLogin(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Parse response
 	var loginResp LoginResponse
 	if err := json.NewDecoder(resp.Body).Decode(&loginResp); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing response: %v\n", err)
 		os.Exit(1)
 	}
 
-	// Save session
 	if err := saveSession(loginResp.Token, loginResp.UserID); err != nil {
 		fmt.Fprintf(os.Stderr, "Error saving session: %v\n", err)
 		os.Exit(1)
@@ -236,14 +222,12 @@ func runLogin(cmd *cobra.Command, args []string) {
 	fmt.Printf("Login successful! Session saved to %s\n", sessionFile)
 }
 
-// runSearch handles the manga search command
 func runSearch(cmd *cobra.Command, args []string) {
 	var query string
 	if len(args) > 0 {
 		query = args[0]
 	}
 
-	// Build URL with query parameters
 	u, err := url.Parse(apiBaseURL + "/manga")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -256,19 +240,16 @@ func runSearch(cmd *cobra.Command, args []string) {
 	}
 	u.RawQuery = q.Encode()
 
-	// Create request
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 
-	// Add auth header if session exists (optional for manga search)
 	if session, err := loadSession(); err == nil {
 		req.Header.Set("Authorization", "Bearer "+session.Token)
 	}
 
-	// Send request
 	client := &http.Client{}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -283,18 +264,15 @@ func runSearch(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Parse response
 	var mangaResp MangaResponse
 	if err := json.NewDecoder(resp.Body).Decode(&mangaResp); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing response: %v\n", err)
 		os.Exit(1)
 	}
 
-	// Display results in table
 	displayMangaTable(mangaResp.Manga)
 }
 
-// displayMangaTable displays manga in a formatted table
 func displayMangaTable(mangaList []Manga) {
 	if len(mangaList) == 0 {
 		fmt.Println("No manga found.")
@@ -306,7 +284,6 @@ func displayMangaTable(mangaList []Manga) {
 	fmt.Fprintln(w, "---\t-----\t------\t------\t--------\t------")
 
 	for _, m := range mangaList {
-		// Truncate long fields
 		title := m.Title
 		if len(title) > 30 {
 			title = title[:27] + "..."
@@ -328,7 +305,6 @@ func displayMangaTable(mangaList []Manga) {
 	fmt.Printf("\nFound %d manga(s)\n", len(mangaList))
 }
 
-// runChat handles the chat join command
 func runChat(cmd *cobra.Command, args []string) {
 	session, err := requireSession()
 	if err != nil {
@@ -336,7 +312,6 @@ func runChat(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Connect to WebSocket
 	header := make(http.Header)
 	header.Set("Authorization", "Bearer "+session.Token)
 
@@ -350,7 +325,6 @@ func runChat(cmd *cobra.Command, args []string) {
 
 	fmt.Println("Connected to chat! Type messages and press Enter. Type 'exit' to quit.")
 
-	// Goroutine to read messages from WebSocket
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -367,7 +341,6 @@ func runChat(cmd *cobra.Command, args []string) {
 		}
 	}()
 
-	// Read from stdin and send to WebSocket
 	reader := bufio.NewReader(os.Stdin)
 	for {
 		fmt.Print("> ")
@@ -388,13 +361,11 @@ func runChat(cmd *cobra.Command, args []string) {
 		}
 	}
 
-	// Close connection
 	conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
 	<-done
 	fmt.Println("Disconnected from chat.")
 }
 
-// runSync handles the sync start command
 func runSync(cmd *cobra.Command, args []string) {
 	session, err := requireSession()
 	if err != nil {
@@ -402,7 +373,6 @@ func runSync(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Connect to TCP server
 	conn, err := net.Dial("tcp", tcpAddr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error connecting to TCP server: %v\n", err)
@@ -412,7 +382,6 @@ func runSync(cmd *cobra.Command, args []string) {
 
 	fmt.Println("Connected to sync server. Listening for updates...")
 
-	// Send authentication
 	authMsg := map[string]string{
 		"type":  "auth",
 		"token": session.Token,
@@ -426,7 +395,6 @@ func runSync(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Read response
 	scanner := bufio.NewScanner(conn)
 	if scanner.Scan() {
 		var resp map[string]interface{}
@@ -440,7 +408,6 @@ func runSync(cmd *cobra.Command, args []string) {
 		}
 	}
 
-	// Listen for incoming messages
 	for scanner.Scan() {
 		data := scanner.Bytes()
 		var msg map[string]interface{}

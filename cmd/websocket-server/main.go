@@ -10,16 +10,9 @@ import (
 )
 
 const (
-	// Time allowed to write a message to the peer
-	writeWait = 10 * time.Second
-
-	// Time allowed to read the next pong message from the peer
-	pongWait = 60 * time.Second
-
-	// Send pings to peer with this period (must be less than pongWait)
-	pingPeriod = (pongWait * 9) / 10
-
-	// Maximum message size allowed from peer
+	writeWait      = 10 * time.Second
+	pongWait       = 60 * time.Second
+	pingPeriod     = (pongWait * 9) / 10
 	maxMessageSize = 512
 )
 
@@ -27,26 +20,17 @@ var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
 	CheckOrigin: func(r *http.Request) bool {
-		return true // Allow all origins in development
+		return true
 	},
 }
 
-// Hub maintains the set of active clients and broadcasts messages to them
 type Hub struct {
-	// Registered clients
-	clients map[*Client]bool
-
-	// Inbound messages from clients
-	broadcast chan []byte
-
-	// Register requests from clients
-	register chan *Client
-
-	// Unregister requests from clients
+	clients    map[*Client]bool
+	broadcast  chan []byte
+	register   chan *Client
 	unregister chan *Client
 }
 
-// newHub creates a new Hub
 func newHub() *Hub {
 	return &Hub{
 		clients:    make(map[*Client]bool),
@@ -56,7 +40,6 @@ func newHub() *Hub {
 	}
 }
 
-// run starts the Hub's main loop
 func (h *Hub) run() {
 	for {
 		select {
@@ -72,7 +55,6 @@ func (h *Hub) run() {
 			}
 
 		case message := <-h.broadcast:
-			// Send message to all connected clients
 			for client := range h.clients {
 				select {
 				case client.send <- message:
@@ -85,18 +67,12 @@ func (h *Hub) run() {
 	}
 }
 
-// Client represents a WebSocket connection
 type Client struct {
-	hub *Hub
-
-	// The WebSocket connection
+	hub  *Hub
 	conn *websocket.Conn
-
-	// Buffered channel of outbound messages
 	send chan []byte
 }
 
-// readPump pumps messages from the WebSocket connection to the Hub
 func (c *Client) readPump() {
 	defer func() {
 		c.hub.unregister <- c
@@ -121,12 +97,10 @@ func (c *Client) readPump() {
 
 		log.Printf("Received message: %s", string(message))
 
-		// Push message to broadcast channel
 		c.hub.broadcast <- message
 	}
 }
 
-// writePump pumps messages from the Hub to the WebSocket connection
 func (c *Client) writePump() {
 	ticker := time.NewTicker(pingPeriod)
 	defer func() {
@@ -139,7 +113,6 @@ func (c *Client) writePump() {
 		case message, ok := <-c.send:
 			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
-				// Hub closed the channel
 				c.conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
@@ -150,7 +123,6 @@ func (c *Client) writePump() {
 			}
 			w.Write(message)
 
-			// Add queued messages to the current websocket message
 			n := len(c.send)
 			for i := 0; i < n; i++ {
 				w.Write([]byte{'\n'})
@@ -170,45 +142,35 @@ func (c *Client) writePump() {
 	}
 }
 
-// serveWs handles WebSocket requests from clients
 func serveWs(hub *Hub, w http.ResponseWriter, r *http.Request) {
-	// Upgrade HTTP connection to WebSocket
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("WebSocket upgrade error: %v", err)
 		return
 	}
 
-	// Create new client
 	client := &Client{
 		hub:  hub,
 		conn: conn,
 		send: make(chan []byte, 256),
 	}
 
-	// Register client to Hub
 	client.hub.register <- client
 
-	// Start readPump goroutine
 	go client.readPump()
 
-	// Start writePump goroutine
 	go client.writePump()
 }
 
 func main() {
-	// Create Hub
 	hub := newHub()
 
-	// Start Hub's main loop
 	go hub.run()
 
-	// Setup HTTP routes
 	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		serveWs(hub, w, r)
 	})
 
-	// Start HTTP server
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "9093"

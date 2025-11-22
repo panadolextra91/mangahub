@@ -7,20 +7,16 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-// InitDB initializes a SQLite database connection and runs migrations
 func InitDB(path string) (*sql.DB, error) {
-	// Open database connection
 	db, err := sql.Open("sqlite3", path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
-	// Ping database to ensure connection
 	if err := db.Ping(); err != nil {
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	}
 
-	// Run migrations
 	if err := runMigrations(db); err != nil {
 		return nil, fmt.Errorf("failed to run migrations: %w", err)
 	}
@@ -28,7 +24,6 @@ func InitDB(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-// runMigrations creates the necessary tables if they don't exist
 func runMigrations(db *sql.DB) error {
 	migrations := []string{
 		`CREATE TABLE IF NOT EXISTS users (
@@ -66,4 +61,3 @@ func runMigrations(db *sql.DB) error {
 
 	return nil
 }
-
